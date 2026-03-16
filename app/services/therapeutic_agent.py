@@ -13,7 +13,7 @@ class TherapeuticAgent:
         
         # Configurar Gemini
         genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-        self.model = genai.GenerativeModel('models/gemini-1.5-flash-latest')
+        self.model = genai.GenerativeModel('models/gemini-2.5-flash')
         
         # Configurar buscador
         self.search_engine = DDGS()
@@ -26,7 +26,7 @@ class TherapeuticAgent:
             "context": "Expert in emotional pattern analysis and personalized recommendations"
         }
 
-    async def analyze_patient_data(self, patient_id: str, therapist_id: str, emotion_data: Dict) -> Dict:
+    async def analyze_patient_data(self, patient_id: str, therapist_id: str, emotion_data: Dict, user_message: Optional[str] = None) -> Dict:
         """Analyzes the specific patient's data"""
         prompt = f"""As a psychotherapy specialist, analyze the following data for patient {patient_id}:
 
@@ -35,15 +35,30 @@ Emotional Timeline:
 
 Emotion Summary:
 {self._format_emotion_summary(emotion_data['emotion_summary'])}
+"""
 
+        if user_message:
+            prompt += f"""
+**IMPORTANT**: This analysis MUST focus on answering the clinician's question: 
+"{user_message}"
+
+Please provide a detailed analysis considering:
+1. Specific evidence in the metrics above that addresses the clinician's question.
+2. Dominant emotions and relevant triggers.
+3. Suggestive clinical interpretation based on this data.
+4. Areas/Questions to ask the patient about this specific focus.
+"""
+        else:
+            prompt += """
 Please provide a detailed analysis considering:
 1. Specific emotional patterns for this patient
 2. Dominant emotions and their frequency
 3. Possible triggers identified
 4. Specific areas for improvement
 5. Progress or changes over time
+"""
 
-Provide a detailed but concise analysis, focused on this specific patient."""
+        prompt += "\nProvide a detailed but concise analysis, focused on this specific patient and the exact query if provided."
 
         print(f"\n--- Prompt para Análisis del Paciente {patient_id} ---\n{prompt}\n---")
         response = self.model.generate_content(prompt)
@@ -62,7 +77,7 @@ Provide a detailed but concise analysis, focused on this specific patient."""
     async def generate_recommendations(self, patient_id: str, therapist_id: str, emotion_data: Dict, user_message: str) -> Dict:
         """Generates a clinically-focused, context-rich response for the specific patient, considering the user's message and language."""
         # Analyze patient data
-        analysis = await self.analyze_patient_data(patient_id, therapist_id, emotion_data)
+        analysis = await self.analyze_patient_data(patient_id, therapist_id, emotion_data, user_message=user_message)
         dominant_emotion = max(emotion_data['emotion_summary'].items(), key=lambda x: x[1])[0]
         resources = await self.search_therapeutic_resources(
             dominant_emotion,
@@ -128,9 +143,13 @@ Your answer should be concise, clinically focused, and context-aware. Do NOT pro
 
     def _format_emotion_timeline(self, timeline: Dict) -> str:
         """Formats the emotional timeline for the prompt"""
+        try:
+            items = sorted(timeline.items(), key=lambda x: int(x[0]))
+        except (ValueError, TypeError):
+            items = sorted(timeline.items())
         return "\n".join([
             f"- Second {second}: {emotion}"
-            for second, emotion in sorted(timeline.items())
+            for second, emotion in items
         ])
 
     def _format_emotion_summary(self, summary: Dict) -> str:
