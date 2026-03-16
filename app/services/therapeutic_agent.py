@@ -78,7 +78,7 @@ Please provide a detailed analysis considering:
         """Generates a clinically-focused, context-rich response for the specific patient, considering the user's message and language."""
         # Analyze patient data
         analysis = await self.analyze_patient_data(patient_id, therapist_id, emotion_data, user_message=user_message)
-        dominant_emotion = max(emotion_data['emotion_summary'].items(), key=lambda x: x[1])[0]
+        dominant_emotion = max(emotion_data['emotion_summary'].items(), key=lambda x: x[1])[0] if emotion_data.get('emotion_summary') else 'Ninguna'
         resources = await self.search_therapeutic_resources(
             dominant_emotion,
             f"patient {patient_id} with {dominant_emotion}"
